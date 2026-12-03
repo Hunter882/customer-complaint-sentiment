@@ -218,9 +218,11 @@ SHARED_CSS = """
     .action-medium { background: rgba(245, 158, 11, 0.12); border-color: #f59e0b; color: #fde68a; }
     .action-low { background: rgba(34, 197, 94, 0.12); border-color: #22c55e; color: #bbf7d0; }
 
-    /* Tabs & Widgets */
-    .stTabs [data-baseweb="tab-list"] {
+    /* Tabs & Widgets (supports both React Aria tabs in Streamlit >=1.37 and BaseWeb tabs) */
+    .stTabs [data-baseweb="tab-list"],
+    .stTabs [role="tablist"] {
         gap: 0.5rem;
+        background: transparent !important;
         background-color: transparent !important;
         padding: 0.25rem 0;
         border: none !important;
@@ -230,7 +232,22 @@ SHARED_CSS = """
     .stTabs [data-baseweb="tab"]:hover,
     .stTabs [data-baseweb="tab"]:focus,
     .stTabs [data-baseweb="tab"]:focus-visible,
-    .stTabs [data-baseweb="tab"]:active {
+    .stTabs [data-baseweb="tab"]:active,
+    .stTabs [data-testid="stTab"],
+    .stTabs [data-testid="stTab"]:hover,
+    .stTabs [data-testid="stTab"]:focus,
+    .stTabs [data-testid="stTab"]:focus-visible,
+    .stTabs [data-testid="stTab"]:active,
+    .stTabs [role="tab"],
+    .stTabs [role="tab"]:hover,
+    .stTabs [role="tab"]:focus,
+    .stTabs [role="tab"]:focus-visible,
+    .stTabs [role="tab"]:active,
+    .stTabs [role="tab"][data-hovered="true"],
+    .stTabs [role="tab"][data-focused="true"],
+    .stTabs [role="tab"][data-focus-visible="true"],
+    .stTabs [role="tab"][data-pressed="true"] {
+        background: transparent !important;
         background-color: transparent !important;
         color: #f8fafc !important;
         border: none !important;
@@ -240,14 +257,24 @@ SHARED_CSS = """
         font-weight: 600;
     }
     .stTabs [aria-selected="true"],
+    .stTabs [aria-selected="true"]:hover,
     .stTabs [aria-selected="true"]:focus,
-    .stTabs [aria-selected="true"]:focus-visible {
+    .stTabs [aria-selected="true"]:focus-visible,
+    .stTabs [aria-selected="true"][data-focused="true"],
+    .stTabs [aria-selected="true"][data-focus-visible="true"],
+    .stTabs [data-selected="true"],
+    .stTabs [data-selected="true"]:hover,
+    .stTabs [data-selected="true"]:focus,
+    .stTabs [data-selected="true"]:focus-visible {
+        background: transparent !important;
         background-color: transparent !important;
         color: #38bdf8 !important;
+        border: none !important;
         box-shadow: none !important;
         outline: none !important;
     }
-    .stTabs [data-baseweb="tab-highlight"] {
+    .stTabs [data-baseweb="tab-highlight"],
+    .stTabs .react-aria-SelectionIndicator {
         background-color: #38bdf8 !important;
     }
     .stTextArea textarea, .stTextInput input {

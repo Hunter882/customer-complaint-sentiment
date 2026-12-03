@@ -221,19 +221,34 @@ SHARED_CSS = """
     /* Tabs & Widgets */
     .stTabs [data-baseweb="tab-list"] {
         gap: 0.5rem;
-        background-color: #111827;
-        padding: 0.4rem;
-        border-radius: 12px;
-        border: 1px solid #1f2937;
+        background-color: transparent !important;
+        padding: 0.25rem 0;
+        border: none !important;
+        box-shadow: none !important;
     }
-    .stTabs [data-baseweb="tab"] {
-        border-radius: 8px;
-        padding: 0.55rem 1.15rem;
+    .stTabs [data-baseweb="tab"],
+    .stTabs [data-baseweb="tab"]:hover,
+    .stTabs [data-baseweb="tab"]:focus,
+    .stTabs [data-baseweb="tab"]:focus-visible,
+    .stTabs [data-baseweb="tab"]:active {
+        background-color: transparent !important;
+        color: #f8fafc !important;
+        border: none !important;
+        box-shadow: none !important;
+        outline: none !important;
+        padding: 0.55rem 1.05rem;
         font-weight: 600;
     }
-    .stTabs [aria-selected="true"] {
-        background-color: #1e293b !important;
+    .stTabs [aria-selected="true"],
+    .stTabs [aria-selected="true"]:focus,
+    .stTabs [aria-selected="true"]:focus-visible {
+        background-color: transparent !important;
         color: #38bdf8 !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+    .stTabs [data-baseweb="tab-highlight"] {
+        background-color: #38bdf8 !important;
     }
     .stTextArea textarea, .stTextInput input {
         border-radius: 12px !important;

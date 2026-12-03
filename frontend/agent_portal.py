@@ -6,14 +6,13 @@ customer complaints by urgency SLA:
 - Medium Urgency: Handle after urgent cases
 - Low Urgency: Handle within a few days
 
-Includes customer callback phone numbers with direct click-to-call actions,
-workflow status updates, Batch CSV analysis, and historical trend insights.
+Includes customer callback phone numbers, workflow status updates, Batch CSV analysis,
+and historical trend insights.
 """
 
 from __future__ import annotations
 
 import html
-import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -62,14 +61,8 @@ URGENCY_META = {
 }
 
 
-def sanitize_tel_uri(phone: str) -> str:
-    """Keep digits and leading + for valid tel: URI."""
-    cleaned = re.sub(r"[^\d+]", "", phone or "")
-    return cleaned
-
-
 def render_ticket_card(rec: dict[str, Any]) -> str:
-    """Render an HTML card for an incoming customer complaint with direct Call button."""
+    """Render an HTML card for an incoming customer complaint."""
     rec_id = rec.get("id", "—")
     ref_id = rec.get("reference_id") or (f"TKT-{int(rec_id):03d}" if str(rec_id).isdigit() else "TKT-000")
     sentiment = rec.get("sentiment", "Neutral")
@@ -87,12 +80,10 @@ def render_ticket_card(rec: dict[str, Any]) -> str:
 
     phone_html = ""
     if phone:
-        tel_href = sanitize_tel_uri(phone)
         safe_phone = html.escape(phone)
         phone_html = (
             f'<div style="margin-top: 0.75rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">'
             f'  <span style="color: #cbd5e1; font-size: 0.88rem;">📞 <strong>Customer Phone:</strong> {safe_phone}</span>'
-            f'  <a class="call-btn" href="tel:{tel_href}">📞 Call {safe_phone}</a>'
             f'</div>'
         )
 
@@ -206,11 +197,6 @@ def render_agent_portal() -> None:
             "- 🟢 **Low:** Handle within a few days"
         )
         st.divider()
-        with st.expander("📞 How Direct Calling Works"):
-            st.caption(
-                "Clicking **Call** opens your system's `tel:` dialer (Windows Phone Link, Teams, or mobile dialer). "
-                "For browser-embedded WebRTC calling in production, connect this action to Twilio Voice / Plivo."
-            )
         with st.expander("👥 5-Person Team Modules"):
             st.markdown(
                 "- **Data:** `data/preprocess.py`\n"
@@ -226,7 +212,7 @@ def render_agent_portal() -> None:
         <div class="hero-card">
             <div>
                 <h1 class="hero-title">🛡️ Support Agent Triage Portal</h1>
-                <p class="hero-subtitle">Real-time complaint queue prioritized by urgency SLA, customer callback dialing, and team analytics.</p>
+                <p class="hero-subtitle">Real-time complaint queue prioritized by urgency SLA, ticket workflow updates, and team analytics.</p>
             </div>
             <div class="status-pill">{status_badge}</div>
         </div>

@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Complaint Sentiment Detection System - Team Presentation</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --accent: #38bdf8;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: #334155;
+            --success: #22c55e;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        .slide-container {
+            width: 90vw;
+            max-width: 1100px;
+            height: 80vh;
+            max-height: 680px;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 48px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            display: none;
+            flex-direction: column;
+            position: relative;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+
+        .slide-container.active {
+            display: flex;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .slide-header {
+            margin-bottom: 24px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .slide-title {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--accent);
+        }
+
+        .slide-counter {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .slide-body {
+            flex: 1;
+            overflow-y: auto;
+            padding-right: 8px;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            height: 100%;
+        }
+
+        .card {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+        }
+
+        .card h3 {
+            font-size: 1.25rem;
+            margin-bottom: 12px;
+            color: #e2e8f0;
+        }
+
+        ul {
+            list-style-type: none;
+        }
+
+        li {
+            position: relative;
+            padding-left: 24px;
+            margin-bottom: 12px;
+            line-height: 1.5;
+            color: #cbd5e1;
+        }
+
+        li::before {
+            content: "•";
+            position: absolute;
+            left: 8px;
+            color: var(--accent);
+            font-weight: bold;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 8px;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        th {
+            background-color: rgba(15, 23, 42, 0.8);
+            color: var(--accent);
+            font-weight: 600;
+        }
+
+        tr:hover {
+            background-color: rgba(51, 65, 85, 0.3);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+
+        .badge-blue { background: #0284c7; color: white; }
+        .badge-green { background: #16a34a; color: white; }
+        .badge-amber { background: #d97706; color: white; }
+        .badge-red { background: #dc2626; color: white; }
+
+        code {
+            background: #0f172a;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+            color: #38bdf8;
+            font-size: 0.9em;
+        }
+
+        .controls {
+            margin-top: 24px;
+            display: flex;
+            gap: 16px;
+            align-items: center;
+        }
+
+        button {
+            background: var(--card-bg);
+            color: var(--text-main);
+            border: 1px solid var(--border);
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: var(--accent);
+            color: var(--bg);
+            border-color: var(--accent);
+        }
+
+        .key-hint {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Slide 1 -->
+    <div class="slide-container active" id="slide-1">
+        <div class="slide-header">
+            <h1 class="slide-title">🛡️ Customer Complaint Sentiment Detection</h1>
+            <span class="slide-counter">Slide 1 of 8</span>
+        </div>
+        <div class="slide-body">
+            <div style="text-align: center; margin: 40px 0;">
+                <h2 style="font-size: 2.2rem; color: #f8fafc; margin-bottom: 16px;">AI-Driven Triage & Analytics Platform</h2>
+                <p style="font-size: 1.2rem; color: var(--text-muted); max-width: 700px; margin: 0 auto 32px auto;">
+                    A scalable, modular system engineered for a 5-person team to analyze customer feedback in real-time and bulk.
+                </p>
+                <div style="display: flex; justify-content: center; gap: 16px;">
+                    <span class="badge badge-blue">FastAPI</span>
+                    <span class="badge badge-green">Streamlit</span>
+                    <span class="badge badge-amber">RoBERTa & TF-IDF</span>
+                    <span class="badge badge-red">SQLite & Plotly</span>
+                </div>
+            </div>
+            <div class="card" style="margin-top: 24px;">
+                <h3>Core Value Proposition</h3>
+                <ul>
+                    <li><strong>Real-Time Analysis:</strong> Classifies Sentiment (Positive, Negative, Neutral) + Urgency level (High, Medium, Low).</li>
+                    <li><strong>Automated Escalation:</strong> Detects legal threats, security breaches, and fraudulent charges instantly.</li>
+                    <li><strong>Batch Operations:</strong> Enables CSV ingestion with downloadable annotated reports.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 2 -->
+    <div class="slide-container" id="slide-2">
+        <div class="slide-header">
+            <h1 class="slide-title">🏗️ End-to-End Architecture</h1>
+            <span class="slide-counter">Slide 2 of 8</span>
+        </div>
+        <div class="slide-body">
+            <div class="card" style="margin-bottom: 20px; font-family: monospace; background: #090d16; padding: 24px; border-color: #1e293b;">
+                <pre style="color: #38bdf8; font-size: 0.95rem; line-height: 1.6;">
+[ Customer Ingestion ] 
+        │
+        ▼
+[ Preprocessing Layer ]  ──>  src/data/preprocess.py (Cleaning, regex, normalization)
+        │
+        ▼
+[ Model Pipeline Layer ] ──>  src/models/predict.py
+        ├── Transformer (RoBERTa): Primary DL Sentiment Classifier
+        └── TF-IDF + Logistic Reg: Fast Offline / Fallback Classifier
+        └── Urgency Classifier: Domain Rules + Confidence Weighting
+        │
+        ▼
+[ Backend REST API ]     ──>  FastAPI (backend/main.py) + SQLite (backend/database.py)
+        │
+        ▼
+[ Frontend Dashboard ]   ──>  Streamlit (frontend/app.py) + Interactive Plotly Charts
+                </pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 3 -->
+    <div class="slide-container" id="slide-3">
+        <div class="slide-header">
+            <h1 class="slide-title">👥 Team Ownership Breakdown</h1>
+            <span class="slide-counter">Slide 3 of 8</span>
+        </div>
+        <div class="slide-body">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Teammate</th>
+                        <th>Role</th>
+                        <th>Primary File(s)</th>
+                        <th>Core Responsibility</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Member 1</strong></td>
+                        <td>Data Engineer</td>
+                        <td><code>src/data/preprocess.py</code></td>
+                        <td>Text normalization, regex sanitization, whitespace & edge-cases.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Member 2</strong></td>
+                        <td>ML Engineer (Baseline)</td>
+                        <td><code>src/models/train.py</code></td>
+                        <td>Scikit-learn TF-IDF + Logistic Regression training, F1 metrics & serialization.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Member 3</strong></td>
+                        <td>NLP Engineer (Inference)</td>
+                        <td><code>src/models/predict.py</code></td>
+                        <td>Hugging Face RoBERTa integration, baseline fallback & urgency rules.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Member 4</strong></td>
+                        <td>Backend Engineer</td>
+                        <td><code>backend/database.py</code><br><code>backend/main.py</code></td>
+                        <td>SQLite persistence, transaction handling, REST API endpoints.</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Member 5</strong></td>
+                        <td>Frontend Engineer</td>
+                        <td><code>frontend/app.py</code></td>
+                        <td>Multi-tab Streamlit UI, CSV processor, interactive Plotly dashboards.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Slide 4 -->
+    <div class="slide-container" id="slide-4">
+        <div class="slide-header">
+            <h1 class="slide-title">🧹 Member 1: Preprocessing & Data Cleaning</h1>
+            <span class="slide-counter">Slide 4 of 8</span>
+        </div>
+        <div class="slide-body">
+            <div class="grid-2">
+                <div class="card">
+                    <h3>Pipeline Steps</h3>
+                    <ul>
+                        <li><strong>Lowercasing:</strong> Standardize casing across all complaint inputs.</li>
+                        <li><strong>Regex Sanitization:</strong> Removes URLs (<code>http/https</code>), HTML tags (<code>&lt;...&gt;</code>), and email addresses.</li>
+                        <li><strong>Punctuation Normalization:</strong> Replaces punctuation with single spaces to keep adjacent words distinct.</li>
+                        <li><strong>Whitespace Collapsing:</strong> Normalizes consecutive spaces, tabs, and newlines.</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3>Defensive Edge-Case Handling</h3>
+                    <ul>
+                        <li><code>None</code> or non-string inputs safely converted to clean string representations.</li>
+                        <li>Empty or whitespace-only strings return immediately without crashing downstream models.</li>
+                        <li>Character threshold truncation (10,000 characters) to prevent memory DOS issues.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 5 -->
+    <div class="slide-container" id="slide-5">
+        <div class="slide-header">
+            <h1 class="slide-title">⚙️ Members 2 & 3: Model Pipeline & Urgency</h1>
+            <span class="slide-counter">Slide 5 of 8</span>
+        </div>
+        <div class="slide-body">
+            <div class="grid-2">
+                <div class="card">
+                    <h3>Dual-Model Engine</h3>
+                    <ul>
+                        <li><strong>Primary Model:</strong> Hugging Face RoBERTa (<code>cardiffnlp/twitter-roberta-base-sentiment-latest</code>) for deep contextual sentiment understanding.</li>
+                        <li><strong>Baseline Model:</strong> Scikit-Learn TF-IDF (1-2 ngrams) + Balanced Logistic Regression serialized in <code>artifacts/baseline_model.joblib</code>.</li>
+                        <li><strong>Instant Fallback:</strong> Zero-downtime automatic fallback to baseline if offline or network drops.</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3>Urgency Classification Logic</h3>
+                    <ul>
+                        <li><span class="badge badge-red">High Urgency:</span> Legal threat (<code>sue</code>, <code>lawyer</code>), security/fraud (<code>unauthorized</code>, <code>stolen</code>), or high-confidence negative grievance.</li>
+                        <li><span class="badge badge-amber">Medium Urgency:</span> Service delays, billing disputes, defective products, or unresolved inquiries.</li>
+                        <li><span class="badge badge-green">Low Urgency:</span> Positive feedback, expressions of gratitude, or general account questions.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 6 -->
+    <div class="slide-container" id="slide-6">
+        <div class="slide-header">
+            <h1 class="slide-title">🔌 Member 4: Backend API & SQLite Database</h1>
+            <span class="slide-counter">Slide 6 of 8</span>
+        </div>
+        <div class="slide-body">
+            <div class="grid-2">
+                <div class="card">
+                    <h3>Database Architecture (SQLite)</h3>
+                    <ul>
+                        <li>Zero-config persistence in <code>backend/complaints.db</code>.</li>
+                        <li>Indexed fields on <code>sentiment</code>, <code>urgency</code>, and <code>created_at</code> for fast querying.</li>
+                        <li>Transactional safety: Handles both atomic single inserts and bulk batch insertions.</li>
+                        <li>Summary statistics calculations (Negative ratio, High-urgency ratio, Average confidence).</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3>FastAPI Endpoints</h3>
+                    <ul>
+                        <li><code>GET /health</code> — Readiness check & pre-warmed model status.</li>
+                        <li><code>POST /predict</code> — Single inference + automatic DB audit log.</li>
+                        <li><code>POST /predict/batch</code> — Processes multiple items in one transaction.</li>
+                        <li><code>GET /history</code> — Paginated history with multi-attribute filtering.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 7 -->
+    <div class="slide-container" id="slide-7">
+        <div class="slide-header">
+            <h1 class="slide-title">💻 Member 5: Streamlit Analytics Dashboard</h1>
+            <span class="slide-counter">Slide 7 of 8</span>
+        </div>
+        <div class="slide-body">
+            <div class="grid-2">
+                <div class="card">
+                    <h3>Interactive Tab Structure</h3>
+                    <ul>
+                        <li><strong>Tab 1 (Single Analysis):</strong> Live complaint input box, preset test buttons, interactive gauges for prediction confidence and urgency priority.</li>
+                        <li><strong>Tab 2 (Batch CSV):</strong> Drag-and-drop CSV upload, column auto-selector, real-time progress bar, interactive charts, and one-click annotated CSV download.</li>
+                        <li><strong>Tab 3 (Analytics History):</strong> High-level KPI metric cards, historical sentiment-vs-urgency distributions, and filterable data tables.</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3>Resilient UI Fallback</h3>
+                    <ul>
+                        <li>Streamlit can query the live FastAPI backend via REST.</li>
+                        <li>If the backend server is stopped, Streamlit switches seamlessly to in-memory local model inference without crashing.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Slide 8 -->
+    <div class="slide-container" id="slide-8">
+        <div class="slide-header">
+            <h1 class="slide-title">🚀 Verification, Testing & Execution</h1>
+            <span class="slide-counter">Slide 8 of 8</span>
+        </div>
+        <div class="slide-body">
+            <div class="card" style="margin-bottom: 20px;">
+                <h3>Automated Quality Assurance</h3>
+                <p style="margin-bottom: 12px; color: #94a3b8;">17 comprehensive automated unit and integration tests passing in <code>tests/test_api.py</code>:</p>
+                <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                    <span class="badge badge-green">✔ Preprocessing Edge Cases</span>
+                    <span class="badge badge-green">✔ Urgency Logic</span>
+                    <span class="badge badge-green">✔ Database CRUD</span>
+                    <span class="badge badge-green">✔ All API Endpoints</span>
+                    <span class="badge badge-green">✔ Empty Input 400 Validation</span>
+                </div>
+            </div>
+            <div class="card">
+                <h3>Commands to Launch</h3>
+                <ul>
+                    <li><strong>Run Test Suite:</strong> <code>.\.venv\Scripts\pytest.exe -v tests/test_api.py</code></li>
+                    <li><strong>Launch Backend:</strong> <code>.\.venv\Scripts\uvicorn.exe backend.main:app --reload --port 8000</code></li>
+                    <li><strong>Launch Dashboard:</strong> <code>.\.venv\Scripts\streamlit.exe run frontend/app.py</code></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+        <button id="prevBtn" onclick="prevSlide()">◀ Previous</button>
+        <button id="nextBtn" onclick="nextSlide()">Next ▶</button>
+        <span class="key-hint">Tip: Use Left / Right arrow keys to navigate slides</span>
+    </div>
+
+    <script>
+        let currentSlide = 1;
+        const totalSlides = 8;
+
+        function showSlide(index) {
+            document.querySelectorAll('.slide-container').forEach(el => el.classList.remove('active'));
+            const activeSlide = document.getElementById(`slide-${index}`);
+            if (activeSlide) {
+                activeSlide.classList.add('active');
+            }
+            document.getElementById('prevBtn').disabled = (index === 1);
+            document.getElementById('nextBtn').disabled = (index === totalSlides);
+        }
+
+        function nextSlide() {
+            if (currentSlide < totalSlides) {
+                currentSlide++;
+                showSlide(currentSlide);
+            }
+        }
+
+        function prevSlide() {
+            if (currentSlide > 1) {
+                currentSlide--;
+                showSlide(currentSlide);
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === 'Space') {
+                nextSlide();
+            } else if (e.key === 'ArrowLeft') {
+                prevSlide();
+            }
+        });
+
+        showSlide(1);
+    </script>
+</body>
+</html>

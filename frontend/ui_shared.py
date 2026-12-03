@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -16,7 +17,56 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
+LOCAL_DEFAULT_API_URL = "http://127.0.0.1:8000"
+LIVE_BACKEND_CONFIG_PATH = Path(__file__).resolve().parent / "live_backend.json"
+
+
+def _read_live_backend_file() -> str:
+    """Read shared backend tunnel URL from frontend/live_backend.json if present."""
+    try:
+        if LIVE_BACKEND_CONFIG_PATH.exists():
+            data = json.loads(LIVE_BACKEND_CONFIG_PATH.read_text(encoding="utf-8"))
+            url = str(data.get("api_base_url", "")).strip().rstrip("/")
+            if url:
+                return url
+    except Exception:
+        pass
+    return ""
+
+
+@st.cache_data(ttl=20, show_spinner=False)
+def _discover_auto_api_url() -> str:
+    """Prefer local FastAPI when running on the host PC; use shared live backend remotely."""
+    try:
+        res = requests.get(f"{LOCAL_DEFAULT_API_URL}/health", timeout=0.35)
+        if res.status_code == 200:
+            return LOCAL_DEFAULT_API_URL
+    except Exception:
+        pass
+
+    tunnel_url = _read_live_backend_file()
+    if tunnel_url:
+        return tunnel_url
+    return LOCAL_DEFAULT_API_URL
+
+
+def get_api_base_url() -> str:
+    """Resolve FastAPI backend URL (env -> st.secrets -> local -> live tunnel)."""
+    env_url = os.getenv("API_BASE_URL", "").strip().rstrip("/")
+    if env_url:
+        return env_url
+
+    try:
+        secret_url = str(st.secrets.get("API_BASE_URL", "")).strip().rstrip("/")
+        if secret_url:
+            return secret_url
+    except Exception:
+        pass
+
+    return _discover_auto_api_url()
+
+
+API_BASE_URL = get_api_base_url()
 
 SHARED_CSS = """
 <style>
@@ -203,11 +253,12 @@ def inject_shared_css() -> None:
     st.markdown(SHARED_CSS, unsafe_allow_html=True)
 
 
-@st.cache_data(ttl=15, show_spinner=False)
+@st.cache_data(ttl=10, show_spinner=False)
 def check_api_health() -> bool:
     """Check whether the FastAPI backend server is responsive."""
+    base_url = get_api_base_url()
     try:
-        res = requests.get(f"{API_BASE_URL}/health", timeout=1.2)
+        res = requests.get(f"{base_url}/health", timeout=2.0)
         return res.status_code == 200
     except Exception:
         return False
@@ -216,11 +267,12 @@ def check_api_health() -> bool:
 def call_api_predict(text: str, phone_number: str = "") -> dict[str, Any]:
     """Call backend /predict endpoint or fall back to internal model directly."""
     clean_phone = (phone_number or "").strip()
+    base_url = get_api_base_url()
     try:
         res = requests.post(
-            f"{API_BASE_URL}/predict",
+            f"{base_url}/predict",
             json={"text": text, "phone_number": clean_phone},
-            timeout=10.0,
+            timeout=15.0,
         )
         if res.status_code == 200:
             return res.json()
@@ -250,7 +302,7 @@ def call_api_lookup_reference(reference_id: str) -> dict[str, Any] | None:
     if not clean_ref:
         return None
     try:
-        res = requests.get(f"{API_BASE_URL}/complaints/{clean_ref}", timeout=3.0)
+        res = requests.get(f"{get_api_base_url()}/complaints/{clean_ref}", timeout=6.0)
         if res.status_code == 200:
             return res.json()
         if res.status_code == 404:
@@ -277,9 +329,9 @@ def call_api_update_status(reference_id: str, new_status: str) -> bool:
     """Update a complaint's workflow status via API or direct DB fallback."""
     try:
         res = requests.patch(
-            f"{API_BASE_URL}/complaints/{reference_id}/status",
+            f"{get_api_base_url()}/complaints/{reference_id}/status",
             json={"status": new_status},
-            timeout=3.0,
+            timeout=6.0,
         )
         if res.status_code == 200:
             return True
@@ -296,7 +348,7 @@ def call_api_batch_predict(texts: list[str]) -> list[dict[str, Any]]:
     """Call backend /predict/batch endpoint or execute batch directly."""
     try:
         res = requests.post(
-            f"{API_BASE_URL}/predict/batch",
+            f"{get_api_base_url()}/predict/batch",
             json={"texts": texts},
             timeout=30.0,
         )
@@ -323,7 +375,7 @@ def call_api_batch_predict(texts: list[str]) -> list[dict[str, Any]]:
 def call_api_history(limit: int = 500) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Retrieve historical records and summary analytics."""
     try:
-        res = requests.get(f"{API_BASE_URL}/history?limit={limit}", timeout=3.0)
+        res = requests.get(f"{get_api_base_url()}/history?limit={limit}", timeout=6.0)
         if res.status_code == 200:
             data = res.json()
             return data.get("records", []), data.get("analytics", {})

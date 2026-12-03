@@ -37,7 +37,7 @@ def render_customer_portal() -> None:
     """Render the customer-only complaint submission and tracking experience."""
     inject_shared_css()
     backend_online = check_api_health()
-    status_badge = "🟢 Support Desk Online" if backend_online else "🟢 Support Desk Ready"
+    status_badge = "🟢 Support Desk Online" if backend_online else "🟡 Support Desk Standalone"
 
     st.markdown(
         f"""

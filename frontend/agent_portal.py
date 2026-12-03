@@ -34,6 +34,7 @@ from frontend.ui_shared import (
     call_api_predict,
     call_api_update_status,
     check_api_health,
+    get_api_base_url,
     inject_shared_css,
     render_metric_card,
     style_plotly,
@@ -112,18 +113,91 @@ def render_ticket_card(rec: dict[str, Any]) -> str:
     )
 
 
+def _render_triage_queue_body() -> None:
+    """Render the live priority triage queue, KPI cards, callback buttons, and status updates."""
+    records, analytics = call_api_history(limit=200)
+
+    if not records:
+        st.info("No complaints received yet. Submit one in the Customer Portal to see live priority triage here!")
+        return
+
+    high_list = [r for r in records if r.get("urgency") == "High"]
+    med_list = [r for r in records if r.get("urgency") == "Medium"]
+    low_list = [r for r in records if r.get("urgency") == "Low"]
+
+    k1, k2, k3, k4 = st.columns(4)
+    k1.markdown(render_metric_card("🚨 Immediate (High)", f"{len(high_list)}", "Handle right now", "#f87171"), unsafe_allow_html=True)
+    k2.markdown(render_metric_card("⚠️ After Urgent (Med)", f"{len(med_list)}", "Same-day follow-up", "#fbbf24"), unsafe_allow_html=True)
+    k3.markdown(render_metric_card("🟢 Standard (Low)", f"{len(low_list)}", "Handle in a few days", "#4ade80"), unsafe_allow_html=True)
+    k4.markdown(render_metric_card("Negative Share", f"{analytics.get('negative_ratio', 0.0) * 100:.1f}%", f"Total: {analytics.get('total_complaints', len(records))}", "#38bdf8"), unsafe_allow_html=True)
+
+    st.write("")
+    bucket_filter = st.radio(
+        "View Priority Queue",
+        ["All (Urgent First)", "🚨 Urgent Only", "⚠️ Handle After Urgent", "🟢 Can Handle in Few Days"],
+        horizontal=True,
+        label_visibility="collapsed",
+        key="agent_bucket_filter",
+    )
+
+    if bucket_filter == "🚨 Urgent Only":
+        ordered_records = high_list
+    elif bucket_filter == "⚠️ Handle After Urgent":
+        ordered_records = med_list
+    elif bucket_filter == "🟢 Can Handle in Few Days":
+        ordered_records = low_list
+    else:
+        ordered_records = high_list + med_list + low_list
+
+    if not ordered_records:
+        st.success("No tickets currently in this priority bucket.")
+        return
+
+    for rec in ordered_records[:30]:
+        st.markdown(render_ticket_card(rec), unsafe_allow_html=True)
+
+        ref_id = rec.get("reference_id") or f"TKT-{int(rec['id']):03d}"
+        current_status = rec.get("status") if rec.get("status") in VALID_STATUSES else "Received"
+        u1, u2, u3 = st.columns([2.5, 1.5, 1.2])
+        u1.caption(f"Update workflow status for `{ref_id}` (visible in Customer Track tab)")
+        new_stat = u2.selectbox(
+            f"Status for {ref_id}",
+            list(VALID_STATUSES),
+            index=list(VALID_STATUSES).index(current_status),
+            key=f"sel_{ref_id}_{rec.get('id')}",
+            label_visibility="collapsed",
+        )
+        if u3.button("Save Status", key=f"btn_{ref_id}_{rec.get('id')}", width="stretch"):
+            if call_api_update_status(ref_id, new_stat):
+                st.success(f"{ref_id} updated to {new_stat}.")
+                st.rerun()
+            else:
+                st.error(f"Could not update {ref_id}.")
+
+
+@st.fragment(run_every=3)
+def _render_triage_queue_live() -> None:
+    """Auto-refresh the Live Triage Queue every 3 seconds without reloading the whole page."""
+    _render_triage_queue_body()
+
+
 def render_agent_portal() -> None:
     """Render the Support Agent Triage & Analytics Dashboard."""
     inject_shared_css()
+    api_url = get_api_base_url()
     backend_online = check_api_health()
     status_badge = "🟢 Live API Connected" if backend_online else "⚡ Direct DB Mode"
 
     with st.sidebar:
         st.markdown("### 🛡️ Agent Triage Desk")
         if backend_online:
-            st.success(f"API Connected\n\n`{API_BASE_URL}`")
+            st.success(f"API Connected\n\n`{api_url}`")
         else:
-            st.info("Direct Mode Active\n\nSharing local SQLite DB (`backend/complaints.db`).")
+            st.warning(
+                "Direct DB Fallback Active\n\n"
+                "To stream live tickets between deployed portals, ensure the FastAPI backend is reachable "
+                "or set `API_BASE_URL` in Streamlit Secrets."
+            )
         st.divider()
         st.markdown(
             "**Priority SLA Guide**\n"
@@ -171,66 +245,16 @@ def render_agent_portal() -> None:
     # TAB 1: Live Priority Triage Queue
     # ---------------------------------------------------------
     with tab_queue:
-        q_head, q_btn = st.columns([4, 1])
+        q_head, q_sync, q_btn = st.columns([3.2, 1.3, 1.0])
         q_head.markdown("#### Incoming Customer Complaints (Sorted by Priority)")
+        auto_sync = q_sync.toggle("⚡ Auto-Sync (3s)", value=True, key="agent_live_sync")
         if q_btn.button("🔄 Refresh Queue", type="primary", width="stretch"):
             st.rerun()
 
-        records, analytics = call_api_history(limit=200)
-
-        if not records:
-            st.info("No complaints received yet. Submit one in the Customer Portal to see live priority triage here!")
+        if auto_sync:
+            _render_triage_queue_live()
         else:
-            high_list = [r for r in records if r.get("urgency") == "High"]
-            med_list = [r for r in records if r.get("urgency") == "Medium"]
-            low_list = [r for r in records if r.get("urgency") == "Low"]
-
-            k1, k2, k3, k4 = st.columns(4)
-            k1.markdown(render_metric_card("🚨 Immediate (High)", f"{len(high_list)}", "Handle right now", "#f87171"), unsafe_allow_html=True)
-            k2.markdown(render_metric_card("⚠️ After Urgent (Med)", f"{len(med_list)}", "Same-day follow-up", "#fbbf24"), unsafe_allow_html=True)
-            k3.markdown(render_metric_card("🟢 Standard (Low)", f"{len(low_list)}", "Handle in a few days", "#4ade80"), unsafe_allow_html=True)
-            k4.markdown(render_metric_card("Negative Share", f"{analytics.get('negative_ratio', 0.0) * 100:.1f}%", f"Total: {analytics.get('total_complaints', len(records))}", "#38bdf8"), unsafe_allow_html=True)
-
-            st.write("")
-            bucket_filter = st.radio(
-                "View Priority Queue",
-                ["All (Urgent First)", "🚨 Urgent Only", "⚠️ Handle After Urgent", "🟢 Can Handle in Few Days"],
-                horizontal=True,
-                label_visibility="collapsed",
-            )
-
-            if bucket_filter == "🚨 Urgent Only":
-                ordered_records = high_list
-            elif bucket_filter == "⚠️ Handle After Urgent":
-                ordered_records = med_list
-            elif bucket_filter == "🟢 Can Handle in Few Days":
-                ordered_records = low_list
-            else:
-                ordered_records = high_list + med_list + low_list
-
-            if not ordered_records:
-                st.success("No tickets currently in this priority bucket.")
-            else:
-                for rec in ordered_records[:30]:
-                    st.markdown(render_ticket_card(rec), unsafe_allow_html=True)
-
-                    ref_id = rec.get("reference_id") or f"TKT-{int(rec['id']):03d}"
-                    current_status = rec.get("status") if rec.get("status") in VALID_STATUSES else "Received"
-                    u1, u2, u3 = st.columns([2.5, 1.5, 1.2])
-                    u1.caption(f"Update workflow status for `{ref_id}` (visible in Customer Track tab)")
-                    new_stat = u2.selectbox(
-                        f"Status for {ref_id}",
-                        list(VALID_STATUSES),
-                        index=list(VALID_STATUSES).index(current_status),
-                        key=f"sel_{ref_id}_{rec.get('id')}",
-                        label_visibility="collapsed",
-                    )
-                    if u3.button("Save Status", key=f"btn_{ref_id}_{rec.get('id')}", width="stretch"):
-                        if call_api_update_status(ref_id, new_stat):
-                            st.success(f"{ref_id} updated to {new_stat}.")
-                            st.rerun()
-                        else:
-                            st.error(f"Could not update {ref_id}.")
+            _render_triage_queue_body()
 
     # ---------------------------------------------------------
     # TAB 2: Quick Agent Analyzer

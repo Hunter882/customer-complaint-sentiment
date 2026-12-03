@@ -254,3 +254,17 @@ class TestAPIEndpoints:
         # Invalid ticket lookup returns 404
         missing_res = client.get("/complaints/TKT-999999")
         assert missing_res.status_code == 404
+
+
+def test_frontend_api_url_resolution(monkeypatch):
+    """Ensure frontend resolves API_BASE_URL from env or shared live_backend.json cleanly."""
+    from frontend import agent_portal, customer_portal, ui_shared
+
+    monkeypatch.setenv("API_BASE_URL", "https://example-backend.trycloudflare.com/")
+    assert ui_shared.get_api_base_url() == "https://example-backend.trycloudflare.com"
+    monkeypatch.delenv("API_BASE_URL", raising=False)
+
+    tunnel_url = ui_shared._read_live_backend_file()
+    assert tunnel_url.startswith("https://")
+    assert hasattr(agent_portal, "render_agent_portal")
+    assert hasattr(customer_portal, "render_customer_portal")

@@ -142,22 +142,18 @@ uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 - Interactive API Docs (Swagger UI): `http://127.0.0.1:8000/docs`
 - Health check: `http://127.0.0.1:8000/health`
 
-### Step 2: Start the Two Frontend Portals
-In separate terminal windows (with the virtual environment activated):
+### Step 2: Run / Deploy the Customer & Agent Portals
+**Customer Complaint Portal (Deployed on Streamlit Cloud — Entrypoint: `frontend/app.py`):**
+- Already deployed at `customersentimentdetectionsystem.streamlit.app` from `frontend/app.py`.
 
-**Customer Complaint Portal (Port 8501):**
-```bash
-streamlit run frontend/app.py --server.port 8501
-```
-- Open `http://localhost:8501`
-
-**Support Agent Triage & Analytics Portal (Port 8502):**
+**Support Agent Triage & Analytics Portal (`frontend/agent_portal.py`):**
+- Run locally on port `8502`:
 ```bash
 streamlit run frontend/agent_portal.py --server.port 8502
 ```
-- Open `http://localhost:8502`
+- Or deploy directly on Streamlit Community Cloud by setting the main file path to `frontend/agent_portal.py`.
 
-> **Note:** Both portals share the FastAPI backend (`http://127.0.0.1:8000`) and SQLite database (`backend/complaints.db`), and include direct in-memory fallback if the backend server is offline.
+> **Note:** Both the deployed Customer Portal and Agent Portal synchronize continuously through the FastAPI backend (`API_BASE_URL` via environment variable, Streamlit Secrets, or `frontend/live_backend.json`) and SQLite database (`backend/complaints.db`).
 
 ---
 

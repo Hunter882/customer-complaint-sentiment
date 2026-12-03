@@ -1,0 +1,13 @@
+.git
+.venv
+.pytest_cache
+__pycache__
+*.pyc
+*.pptx
+*.html
+*.db
+chat_transcript*
+tests
+generate_pptx.py
+start_always_on.ps1
+Start_Always_On.bat

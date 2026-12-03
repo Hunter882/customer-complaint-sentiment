@@ -69,7 +69,10 @@ customer_complaint_sentiment/
 │   └── main.py                        # Member 4: FastAPI REST endpoints
 ├── frontend/
 │   ├── __init__.py
-│   └── app.py                         # Member 5: Streamlit analytics dashboard
+│   ├── ui_shared.py                   # Shared styling, API & fallback helpers
+│   ├── customer_portal.py             # Customer-only complaint submission portal
+│   ├── agent_portal.py                # Support Agent priority triage & analytics portal
+│   └── app.py                         # Main Streamlit entrypoint (Customer Portal)
 └── tests/
     ├── __init__.py
     └── test_api.py                    # Pytest suite covering all modules
@@ -139,14 +142,22 @@ uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 - Interactive API Docs (Swagger UI): `http://127.0.0.1:8000/docs`
 - Health check: `http://127.0.0.1:8000/health`
 
-### Step 2: Start the Streamlit Dashboard
-In a separate terminal window (with the virtual environment activated):
-```bash
-streamlit run frontend/app.py
-```
-- Open `http://localhost:8501` in your browser.
+### Step 2: Start the Two Frontend Portals
+In separate terminal windows (with the virtual environment activated):
 
-> **Note:** The Streamlit app also includes direct fallback mode — if the FastAPI backend server is not running, Streamlit will still perform local in-memory predictions and log to SQLite seamlessly!
+**Customer Complaint Portal (Port 8501):**
+```bash
+streamlit run frontend/app.py --server.port 8501
+```
+- Open `http://localhost:8501`
+
+**Support Agent Triage & Analytics Portal (Port 8502):**
+```bash
+streamlit run frontend/agent_portal.py --server.port 8502
+```
+- Open `http://localhost:8502`
+
+> **Note:** Both portals share the FastAPI backend (`http://127.0.0.1:8000`) and SQLite database (`backend/complaints.db`), and include direct in-memory fallback if the backend server is offline.
 
 ---
 

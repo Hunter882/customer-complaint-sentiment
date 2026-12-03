@@ -222,3 +222,35 @@ class TestAPIEndpoints:
         data = response.json()
         for record in data["records"]:
             assert record["sentiment"] == "Negative"
+
+    def test_predict_with_phone_and_ticket_tracking(self, client):
+        payload = {
+            "text": "I was scammed for $300, please call me back urgently!",
+            "phone_number": "+91 98765 43210",
+        }
+        res = client.post("/predict", json=payload)
+        assert res.status_code == 200
+        data = res.json()
+        assert data["reference_id"].startswith("TKT-")
+        assert data["phone_number"] == "+91 98765 43210"
+        assert data["status"] == "Received"
+
+        # Customer status lookup
+        track_res = client.get(f"/complaints/{data['reference_id']}")
+        assert track_res.status_code == 200
+        track_data = track_res.json()
+        assert track_data["reference_id"] == data["reference_id"]
+        assert track_data["status"] == "Received"
+        assert track_data["has_phone_number"] is True
+
+        # Agent workflow status update
+        patch_res = client.patch(
+            f"/complaints/{data['reference_id']}/status",
+            json={"status": "In Review"},
+        )
+        assert patch_res.status_code == 200
+        assert patch_res.json()["status"] == "In Review"
+
+        # Invalid ticket lookup returns 404
+        missing_res = client.get("/complaints/TKT-999999")
+        assert missing_res.status_code == 404

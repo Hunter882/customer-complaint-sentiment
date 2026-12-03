@@ -6,12 +6,14 @@ customer complaints by urgency SLA:
 - Medium Urgency: Handle after urgent cases
 - Low Urgency: Handle within a few days
 
-Also includes Batch CSV analysis and historical trend insights.
+Includes customer callback phone numbers with direct click-to-call actions,
+workflow status updates, Batch CSV analysis, and historical trend insights.
 """
 
 from __future__ import annotations
 
 import html
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -22,14 +24,15 @@ if str(PROJECT_ROOT) not in sys.path:
 
 import pandas as pd
 import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
 
+from backend.database import VALID_STATUSES
 from frontend.ui_shared import (
     API_BASE_URL,
     call_api_batch_predict,
     call_api_history,
     call_api_predict,
+    call_api_update_status,
     check_api_health,
     inject_shared_css,
     render_metric_card,
@@ -42,30 +45,36 @@ URGENCY_META = {
         "title": "Handle Immediately",
         "sla": "Immediate Priority",
         "badge_class": "badge-red",
-        "order": 0,
     },
     "Medium": {
         "icon": "⚠️",
         "title": "Handle After Urgent",
         "sla": "Same-Day Follow-Up",
         "badge_class": "badge-amber",
-        "order": 1,
     },
     "Low": {
         "icon": "🟢",
         "title": "Handle Within a Few Days",
         "sla": "Standard Queue (2–3 Days)",
         "badge_class": "badge-green",
-        "order": 2,
     },
 }
 
 
+def sanitize_tel_uri(phone: str) -> str:
+    """Keep digits and leading + for valid tel: URI."""
+    cleaned = re.sub(r"[^\d+]", "", phone or "")
+    return cleaned
+
+
 def render_ticket_card(rec: dict[str, Any]) -> str:
-    """Render an HTML card for an incoming customer complaint."""
+    """Render an HTML card for an incoming customer complaint with direct Call button."""
     rec_id = rec.get("id", "—")
+    ref_id = rec.get("reference_id") or (f"TKT-{int(rec_id):03d}" if str(rec_id).isdigit() else "TKT-000")
     sentiment = rec.get("sentiment", "Neutral")
     urgency = rec.get("urgency", "Low")
+    status_val = rec.get("status") or "Received"
+    phone = (rec.get("phone_number") or "").strip()
     conf = float(rec.get("confidence", 0.0)) * 100
     urg_score = float(rec.get("urgency_score", 0.0))
     created = rec.get("created_at", "")
@@ -75,17 +84,30 @@ def render_ticket_card(rec: dict[str, Any]) -> str:
     sent_badge = "badge-red" if sentiment == "Negative" else "badge-amber" if sentiment == "Neutral" else "badge-green"
     sent_icon = "🔴" if sentiment == "Negative" else "🟡" if sentiment == "Neutral" else "🟢"
 
+    phone_html = ""
+    if phone:
+        tel_href = sanitize_tel_uri(phone)
+        safe_phone = html.escape(phone)
+        phone_html = (
+            f'<div style="margin-top: 0.75rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">'
+            f'  <span style="color: #cbd5e1; font-size: 0.88rem;">📞 <strong>Customer Phone:</strong> {safe_phone}</span>'
+            f'  <a class="call-btn" href="tel:{tel_href}">📞 Call {safe_phone}</a>'
+            f'</div>'
+        )
+
     return (
         f'<div class="ticket-card urgency-{urgency}">'
         f'  <div class="ticket-meta">'
-        f'    <span><strong>Ticket #{rec_id}</strong> &nbsp;·&nbsp; {created}</span>'
+        f'    <span><strong>{html.escape(str(ref_id))}</strong> (ID #{rec_id}) &nbsp;·&nbsp; {created}</span>'
         f'    <div class="ticket-badges">'
         f'      <span class="pill-badge {meta["badge_class"]}">{meta["icon"]} {urgency} — {meta["title"]}</span>'
         f'      <span class="pill-badge {sent_badge}">{sent_icon} {sentiment} ({conf:.0f}%)</span>'
         f'      <span class="pill-badge badge-blue">Score: {urg_score:.2f}</span>'
+        f'      <span class="pill-badge badge-purple">Status: {html.escape(status_val)}</span>'
         f'    </div>'
         f'  </div>'
         f'  <div style="color: #f1f5f9; font-size: 0.96rem; line-height: 1.5;">{text}</div>'
+        f'  {phone_html}'
         f'</div>'
     )
 
@@ -110,6 +132,11 @@ def render_agent_portal() -> None:
             "- 🟢 **Low:** Handle within a few days"
         )
         st.divider()
+        with st.expander("📞 How Direct Calling Works"):
+            st.caption(
+                "Clicking **Call** opens your system's `tel:` dialer (Windows Phone Link, Teams, or mobile dialer). "
+                "For browser-embedded WebRTC calling in production, connect this action to Twilio Voice / Plivo."
+            )
         with st.expander("👥 5-Person Team Modules"):
             st.markdown(
                 "- **Data:** `data/preprocess.py`\n"
@@ -125,7 +152,7 @@ def render_agent_portal() -> None:
         <div class="hero-card">
             <div>
                 <h1 class="hero-title">🛡️ Support Agent Triage Portal</h1>
-                <p class="hero-subtitle">Real-time complaint queue prioritized by urgency SLA, sentiment detection, and team analytics.</p>
+                <p class="hero-subtitle">Real-time complaint queue prioritized by urgency SLA, customer callback dialing, and team analytics.</p>
             </div>
             <div class="status-pill">{status_badge}</div>
         </div>
@@ -141,7 +168,7 @@ def render_agent_portal() -> None:
     ])
 
     # ---------------------------------------------------------
-    # TAB 1: Live Priority Triage Queue (Customer Updates)
+    # TAB 1: Live Priority Triage Queue
     # ---------------------------------------------------------
     with tab_queue:
         q_head, q_btn = st.columns([4, 1])
@@ -187,6 +214,24 @@ def render_agent_portal() -> None:
                 for rec in ordered_records[:30]:
                     st.markdown(render_ticket_card(rec), unsafe_allow_html=True)
 
+                    ref_id = rec.get("reference_id") or f"TKT-{int(rec['id']):03d}"
+                    current_status = rec.get("status") if rec.get("status") in VALID_STATUSES else "Received"
+                    u1, u2, u3 = st.columns([2.5, 1.5, 1.2])
+                    u1.caption(f"Update workflow status for `{ref_id}` (visible in Customer Track tab)")
+                    new_stat = u2.selectbox(
+                        f"Status for {ref_id}",
+                        list(VALID_STATUSES),
+                        index=list(VALID_STATUSES).index(current_status),
+                        key=f"sel_{ref_id}_{rec.get('id')}",
+                        label_visibility="collapsed",
+                    )
+                    if u3.button("Save Status", key=f"btn_{ref_id}_{rec.get('id')}", width="stretch"):
+                        if call_api_update_status(ref_id, new_stat):
+                            st.success(f"{ref_id} updated to {new_stat}.")
+                            st.rerun()
+                        else:
+                            st.error(f"Could not update {ref_id}.")
+
     # ---------------------------------------------------------
     # TAB 2: Quick Agent Analyzer
     # ---------------------------------------------------------
@@ -196,8 +241,8 @@ def render_agent_portal() -> None:
             st.session_state["agent_draft"] = ""
 
         ex1, ex2, ex3 = st.columns(3)
-        if ex1.button("🚨 Fraud / Legal Threat", width="stretch"):
-            st.session_state["agent_draft"] = "Unauthorized transaction on my card for $450! Block immediately or I will sue!"
+        if ex1.button("🚨 Fraud / Scam Alert", width="stretch"):
+            st.session_state["agent_draft"] = "I was scammed with an unauthorized $450 charge! Call me immediately or I will sue!"
         if ex2.button("⚠️ Delayed / Damaged", width="stretch"):
             st.session_state["agent_draft"] = "Package arrived three days late and broken. Please issue a refund."
         if ex3.button("🟢 General / Positive", width="stretch"):
@@ -210,6 +255,7 @@ def render_agent_portal() -> None:
             label_visibility="collapsed",
             placeholder="Paste a customer message to inspect its sentiment, confidence, and SLA bucket...",
         )
+        phone_opt = st.text_input("Optional Customer Callback Number", placeholder="e.g. +91 98765 43210")
 
         b_col, _ = st.columns([1.4, 3.6])
         if b_col.button("🚀 Analyze & Log", type="primary", width="stretch"):
@@ -217,24 +263,32 @@ def render_agent_portal() -> None:
                 st.warning("Please enter text to analyze.")
             else:
                 with st.spinner("Running NLP triage..."):
-                    res = call_api_predict(complaint_input)
+                    res = call_api_predict(complaint_input, phone_number=phone_opt.strip())
                 if res:
                     urg = res.get("urgency", "Low")
                     meta = URGENCY_META.get(urg, URGENCY_META["Low"])
                     sent = res.get("sentiment", "Neutral")
                     conf = float(res.get("confidence", 0.0))
                     score = float(res.get("urgency_score", 0.0))
+                    ref_no = res.get("reference_id") or f"TKT-{int(res.get('id', 0)):03d}"
 
                     banner_cls = "action-high" if urg == "High" else "action-medium" if urg == "Medium" else "action-low"
                     st.markdown(
-                        f'<div class="action-banner {banner_cls}">{meta["icon"]} <strong>{urg} Urgency — {meta["title"]}</strong> ({meta["sla"]})</div>',
+                        f'<div class="action-banner {banner_cls}">{meta["icon"]} <strong>{urg} Urgency — {meta["title"]}</strong> ({meta["sla"]}) · <strong>{ref_no}</strong></div>',
                         unsafe_allow_html=True,
                     )
                     c1, c2, c3, c4 = st.columns(4)
                     c1.markdown(render_metric_card("Sentiment", sent, "Detected polarity"), unsafe_allow_html=True)
                     c2.markdown(render_metric_card("Confidence", f"{conf * 100:.1f}%", "Model certainty", "#38bdf8"), unsafe_allow_html=True)
                     c3.markdown(render_metric_card("Urgency Score", f"{score:.2f}", meta["sla"]), unsafe_allow_html=True)
-                    c4.markdown(render_metric_card("Engine", "RoBERTa AI" if res.get("model_used") == "transformer" else "TF-IDF Fast", f"Ticket #{res.get('id', '—')}"), unsafe_allow_html=True)
+                    c4.markdown(render_metric_card("Ticket", ref_no, "RoBERTa AI" if res.get("model_used") == "transformer" else "TF-IDF Fast"), unsafe_allow_html=True)
+
+                    if phone_opt.strip():
+                        tel_href = sanitize_tel_uri(phone_opt.strip())
+                        st.markdown(
+                            f'<a class="call-btn" href="tel:{tel_href}">📞 Call {html.escape(phone_opt.strip())}</a>',
+                            unsafe_allow_html=True,
+                        )
 
     # ---------------------------------------------------------
     # TAB 3: Batch CSV Upload
@@ -297,6 +351,7 @@ def render_agent_portal() -> None:
                 progress_bar.empty()
 
                 annotated = active_df.copy()
+                annotated["reference_id"] = [r.get("reference_id", "") for r in all_results]
                 annotated["sentiment"] = [r.get("sentiment", "Neutral") for r in all_results]
                 annotated["confidence"] = [round(float(r.get("confidence", 0.0)), 4) for r in all_results]
                 annotated["urgency"] = [r.get("urgency", "Low") for r in all_results]
@@ -363,7 +418,7 @@ def render_agent_portal() -> None:
                                color_discrete_map={"Negative": "#ef4444", "Neutral": "#f59e0b", "Positive": "#22c55e"})
                 st.plotly_chart(style_plotly(fig_b, 310), width="stretch")
 
-            cols = ["id", "urgency", "sentiment", "confidence", "urgency_score", "text", "created_at"]
+            cols = ["reference_id", "status", "urgency", "sentiment", "confidence", "phone_number", "text", "created_at"]
             st.dataframe(filtered_df[[c for c in cols if c in filtered_df.columns]], width="stretch", hide_index=True)
 
 

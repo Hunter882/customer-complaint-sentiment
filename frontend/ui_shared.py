@@ -136,6 +136,24 @@ SHARED_CSS = """
     .badge-amber { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); }
     .badge-green { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
     .badge-blue { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3); }
+    .badge-purple { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.35); }
+
+    .call-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.38rem 0.85rem;
+        border-radius: 8px;
+        background: linear-gradient(135deg, #16a34a, #15803d);
+        color: #ffffff !important;
+        text-decoration: none !important;
+        font-size: 0.84rem;
+        font-weight: 600;
+        border: 1px solid rgba(74, 222, 128, 0.4);
+    }
+    .call-btn:hover {
+        filter: brightness(1.1);
+    }
 
     /* Action Callouts */
     .action-banner {
@@ -195,12 +213,13 @@ def check_api_health() -> bool:
         return False
 
 
-def call_api_predict(text: str) -> dict[str, Any]:
+def call_api_predict(text: str, phone_number: str = "") -> dict[str, Any]:
     """Call backend /predict endpoint or fall back to internal model directly."""
+    clean_phone = (phone_number or "").strip()
     try:
         res = requests.post(
             f"{API_BASE_URL}/predict",
-            json={"text": text},
+            json={"text": text, "phone_number": clean_phone},
             timeout=10.0,
         )
         if res.status_code == 200:
@@ -216,12 +235,61 @@ def call_api_predict(text: str) -> dict[str, Any]:
 
     init_db()
     pred = predict_sentiment(text)
+    pred["phone_number"] = clean_phone
     try:
         pred["id"] = insert_complaint(pred)
     except Exception:
         pred["id"] = None
     pred["created_at"] = "Just now"
     return pred
+
+
+def call_api_lookup_reference(reference_id: str) -> dict[str, Any] | None:
+    """Look up customer ticket status by simple Ticket Number (e.g. TKT-001)."""
+    clean_ref = (reference_id or "").strip()
+    if not clean_ref:
+        return None
+    try:
+        res = requests.get(f"{API_BASE_URL}/complaints/{clean_ref}", timeout=3.0)
+        if res.status_code == 200:
+            return res.json()
+        if res.status_code == 404:
+            return None
+    except Exception:
+        pass
+
+    from backend.database import get_complaint_by_reference, init_db
+
+    init_db()
+    rec = get_complaint_by_reference(clean_ref)
+    if rec is None:
+        return None
+    return {
+        "id": int(rec["id"]),
+        "reference_id": str(rec.get("reference_id") or f"TKT-{int(rec['id']):03d}"),
+        "status": str(rec.get("status") or "Received"),
+        "created_at": str(rec.get("created_at") or ""),
+        "has_phone_number": bool((rec.get("phone_number") or "").strip()),
+    }
+
+
+def call_api_update_status(reference_id: str, new_status: str) -> bool:
+    """Update a complaint's workflow status via API or direct DB fallback."""
+    try:
+        res = requests.patch(
+            f"{API_BASE_URL}/complaints/{reference_id}/status",
+            json={"status": new_status},
+            timeout=3.0,
+        )
+        if res.status_code == 200:
+            return True
+    except Exception:
+        pass
+
+    from backend.database import init_db, update_complaint_status
+
+    init_db()
+    return update_complaint_status(reference_id, new_status)
 
 
 def call_api_batch_predict(texts: list[str]) -> list[dict[str, Any]]:

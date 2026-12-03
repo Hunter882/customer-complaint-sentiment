@@ -25,11 +25,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from backend.database import (
+    VALID_STATUSES,
     get_analytics_summary,
+    get_complaint_by_reference,
     get_history,
     init_db,
     insert_complaint,
     insert_complaints_batch,
+    update_complaint_status,
 )
 from nlp.predict import get_baseline_model, predict_sentiment
 
@@ -42,11 +45,18 @@ class ComplaintRequest(BaseModel):
         description="Raw customer complaint text to be analyzed",
         examples=["My flight was cancelled without notice and nobody helped me!"]
     )
+    phone_number: Optional[str] = Field(
+        default="",
+        description="Optional customer phone number for urgent callback requests",
+        examples=["+1 555-0199"]
+    )
 
 
 class ComplaintResponse(BaseModel):
     """Output schema for an analyzed complaint."""
     id: Optional[int] = Field(None, description="Database record ID")
+    reference_id: Optional[str] = Field(None, description="Simple ticket number (e.g. TKT-001)")
+    phone_number: Optional[str] = Field("", description="Customer callback phone number if provided")
     text: str = Field(..., description="Original raw complaint")
     cleaned_text: str = Field(..., description="Cleaned and preprocessed complaint text")
     sentiment: str = Field(..., description="Sentiment label: Positive, Negative, or Neutral")
@@ -54,7 +64,22 @@ class ComplaintResponse(BaseModel):
     urgency: str = Field(..., description="Urgency classification: High, Medium, or Low")
     urgency_score: float = Field(..., ge=0.0, le=1.0, description="Computed urgency numerical score")
     model_used: str = Field(..., description="Inference engine utilized: transformer or baseline")
+    status: Optional[str] = Field("Received", description="Ticket workflow status")
     created_at: Optional[str] = Field(None, description="UTC timestamp of analysis")
+
+
+class StatusUpdateRequest(BaseModel):
+    """Payload to update a ticket's workflow status."""
+    status: str = Field(..., description=f"New status: {', '.join(VALID_STATUSES)}")
+
+
+class TicketStatusResponse(BaseModel):
+    """Customer-safe ticket progress response."""
+    id: int
+    reference_id: str
+    status: str
+    created_at: str
+    has_phone_number: bool = False
 
 
 class BatchComplaintRequest(BaseModel):
@@ -151,8 +176,9 @@ def predict_single(payload: ComplaintRequest) -> ComplaintResponse:
 
     # Perform prediction
     pred = predict_sentiment(raw_text)
+    pred["phone_number"] = (payload.phone_number or "").strip()
 
-    # Save to database
+    # Save to database (populates pred['reference_id'] & pred['status'])
     rec_id = insert_complaint(pred)
     pred["id"] = rec_id
     pred["created_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -236,4 +262,54 @@ def fetch_history(
         count=len(response_records),
         records=response_records,
         analytics=analytics
+    )
+
+
+@app.get(
+    "/complaints/{reference_id}",
+    response_model=TicketStatusResponse,
+    tags=["Tracking"],
+)
+def get_ticket_status(reference_id: str) -> TicketStatusResponse:
+    """Look up customer-safe ticket status by Ticket Number (e.g. TKT-001)."""
+    record = get_complaint_by_reference(reference_id)
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Ticket '{reference_id}' not found.",
+        )
+    return TicketStatusResponse(
+        id=int(record["id"]),
+        reference_id=str(record.get("reference_id") or f"TKT-{int(record['id']):03d}"),
+        status=str(record.get("status") or "Received"),
+        created_at=str(record.get("created_at") or ""),
+        has_phone_number=bool((record.get("phone_number") or "").strip()),
+    )
+
+
+@app.patch(
+    "/complaints/{reference_id}/status",
+    response_model=TicketStatusResponse,
+    tags=["Tracking"],
+)
+def patch_ticket_status(reference_id: str, payload: StatusUpdateRequest) -> TicketStatusResponse:
+    """Update a complaint's workflow status from the Support Agent portal."""
+    if payload.status not in VALID_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid status. Must be one of: {', '.join(VALID_STATUSES)}",
+        )
+    updated = update_complaint_status(reference_id, payload.status)
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Ticket '{reference_id}' not found.",
+        )
+    record = get_complaint_by_reference(reference_id)
+    return TicketStatusResponse(
+        id=int(record["id"]),
+        reference_id=str(record["reference_id"]),
+        status=str(record["status"]),
+        created_at=str(record.get("created_at") or ""),
+        has_phone_number=bool((record.get("phone_number") or "").strip()),
     )
